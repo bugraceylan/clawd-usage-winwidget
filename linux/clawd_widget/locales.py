@@ -7,6 +7,8 @@ LANGUAGES = {"en": "English", "tr": "Türkçe", "ru": "Русский", "fr": "F
 
 CATALOGS = {
   "en": {
+    "err.noClaude": "Claude Code was not found. Install it:\n{0}\nor set claude_path in ~/.config/clawd-widget/config.json",
+    "err.probe": "claude -p /usage failed: {0}",
     "pct": "{0}%",
     "ui.title": "CLAUDE USAGE", "ui.resetsIn": "resets in {0}", "ui.notStarted": "window not started",
     "ui.loading": "loading…", "ui.stale": "stale", "ui.week": "WEEK", "ui.fableWeek": "FABLE · WEEK",
@@ -33,6 +35,8 @@ CATALOGS = {
     "set.config": "Open config.json", "set.close": "Close",
   },
   "tr": {
+    "err.noClaude": "Claude Code bulunamadı. Kurmak için:\n{0}\nya da ~/.config/clawd-widget/config.json içinde claude_path ayarla",
+    "err.probe": "claude -p /usage başarısız: {0}",
     "pct": "%{0}",
     "ui.title": "CLAUDE KULLANIMI", "ui.resetsIn": "{0} sonra sıfırlanır", "ui.notStarted": "pencere başlamadı",
     "ui.loading": "yükleniyor…", "ui.stale": "eski", "ui.week": "HAFTA", "ui.fableWeek": "FABLE · HAFTA",
@@ -59,6 +63,8 @@ CATALOGS = {
     "set.config": "config.json dosyasını aç", "set.close": "Kapat",
   },
   "ru": {
+    "err.noClaude": "Claude Code не найден. Установите его:\n{0}\nили укажите claude_path в ~/.config/clawd-widget/config.json",
+    "err.probe": "claude -p /usage не сработал: {0}",
     "pct": "{0}%",
     "ui.title": "ЛИМИТЫ CLAUDE", "ui.resetsIn": "сброс через {0}", "ui.notStarted": "окно не началось",
     "ui.loading": "загрузка…", "ui.stale": "устарело", "ui.week": "НЕДЕЛЯ", "ui.fableWeek": "FABLE · НЕДЕЛЯ",
@@ -85,6 +91,8 @@ CATALOGS = {
     "set.config": "Открыть config.json", "set.close": "Закрыть",
   },
   "fr": {
+    "err.noClaude": "Claude Code est introuvable. Installez-le :\n{0}\nou indiquez claude_path dans ~/.config/clawd-widget/config.json",
+    "err.probe": "échec de claude -p /usage : {0}",
     "pct": "{0} %",
     "ui.title": "USAGE CLAUDE", "ui.resetsIn": "réinit. dans {0}", "ui.notStarted": "fenêtre pas commencée",
     "ui.loading": "chargement…", "ui.stale": "ancien", "ui.week": "SEMAINE", "ui.fableWeek": "FABLE · SEMAINE",
@@ -111,6 +119,8 @@ CATALOGS = {
     "set.config": "Ouvrir config.json", "set.close": "Fermer",
   },
   "pt-BR": {
+    "err.noClaude": "Claude Code não foi encontrado. Instale com:\n{0}\nou defina claude_path em ~/.config/clawd-widget/config.json",
+    "err.probe": "claude -p /usage falhou: {0}",
     "pct": "{0}%",
     "ui.title": "USO DO CLAUDE", "ui.resetsIn": "renova em {0}", "ui.notStarted": "janela não iniciada",
     "ui.loading": "carregando…", "ui.stale": "desatualizado", "ui.week": "SEMANA", "ui.fableWeek": "FABLE · SEMANA",
@@ -137,6 +147,8 @@ CATALOGS = {
     "set.config": "Abrir config.json", "set.close": "Fechar",
   },
   "es": {
+    "err.noClaude": "No se encontró Claude Code. Instálalo:\n{0}\no indica claude_path en ~/.config/clawd-widget/config.json",
+    "err.probe": "claude -p /usage falló: {0}",
     "pct": "{0} %",
     "ui.title": "USO DE CLAUDE", "ui.resetsIn": "se reinicia en {0}", "ui.notStarted": "ventana no iniciada",
     "ui.loading": "cargando…", "ui.stale": "desactualizado", "ui.week": "SEMANA", "ui.fableWeek": "FABLE · SEMANA",
