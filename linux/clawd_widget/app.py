@@ -3,6 +3,7 @@ to the window, the tray and Clawd's one-shot events."""
 from __future__ import annotations
 
 import argparse
+import os
 import signal
 import sys
 import threading
@@ -36,9 +37,7 @@ class App:
         self.summary = (0, 0, 0)
         self.status: dict | None = None
         self._probing = False
-        self.claude = usage.find_claude(self.cfg.get("claude_path", ""))
-        if not self.claude:
-            self.usage_error = "claude not found (set claude_path in config.json)"
+        self.claude: str | None = None
 
         from .tray import Tray
         from .widget import Widget
@@ -67,17 +66,32 @@ class App:
         threading.Thread(target=run, daemon=True).start()
 
     def refresh_usage(self) -> bool:
-        if not self.claude or self._probing:
+        if self._probing:
             return True
         self._probing = True
+        cfg_path = self.cfg.get("claude_path", "")
 
         def work():
-            text = usage.probe(self.claude)
-            return text, (usage.parse(text) if text else None)
+            # Looked up again each time until found: installing Claude Code needs no widget restart.
+            claude = self.claude if self.claude and os.access(self.claude, os.X_OK) else usage.find_claude(cfg_path)
+            if not claude:
+                return None, None, None, ""
+            text, err = usage.probe(claude)
+            u = usage.parse(text) if text else None
+            if text and not u:
+                err = next((ln.strip() for ln in text.splitlines() if ln.strip()), err)[:120]
+            return claude, text, u, err
 
         def done(r):
             self._probing = False
-            text, u = r
+            claude, text, u, err = r
+            self.claude = claude
+            if not claude:
+                self.usage_error = t("err.noClaude",
+                                     "Claude Code not found. Install it with:\n{0}\nor set claude_path in "
+                                     "~/.config/clawd-widget/config.json").format(usage.INSTALL_CMD)
+                self.update_tray()
+                return
             if u:
                 old = self.usage
                 self.usage, self.usage_at, self.usage_stale, self.usage_error = u, time.time(), False, ""
@@ -86,7 +100,7 @@ class App:
                 self._detect_reset(old, u)
             else:
                 self.usage_stale = True
-                self.usage_error = "claude -p /usage failed"
+                self.usage_error = t("err.probe", "claude -p /usage failed: {0}").format(err or "?")
             self.update_tray()
         self._bg(work, done)
         return True

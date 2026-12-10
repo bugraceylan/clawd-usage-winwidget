@@ -90,30 +90,67 @@ def parse(text: str, now: datetime | None = None) -> dict | None:
     return u
 
 
-def find_claude(cfg_path: str = "") -> str | None:
+def _candidates() -> list[Path]:
+    home = Path.home()
+    c = [home / ".local/bin/claude", home / ".claude/local/claude", home / ".npm-global/bin/claude",
+         home / ".bun/bin/claude", home / ".volta/bin/claude", home / ".yarn/bin/claude",
+         Path("/usr/local/bin/claude"), Path("/usr/bin/claude"), Path("/snap/bin/claude")]
+    # npm's own prefix, if set in ~/.npmrc.
+    try:
+        for line in (home / ".npmrc").read_text().splitlines():
+            if line.strip().startswith("prefix"):
+                c.append(Path(os.path.expanduser(line.split("=", 1)[1].strip())) / "bin/claude")
+    except (OSError, IndexError):
+        pass
+    # nvm: newest Node version first.
+    nvm = sorted((home / ".nvm/versions/node").glob("*/bin/claude"), reverse=True)
+    return c + nvm
+
+
+def _login_shell_lookup() -> str | None:
+    """A desktop session's PATH often lacks what ~/.profile or ~/.bashrc add; ask a login shell."""
+    sh = os.environ.get("SHELL") or "/bin/bash"
+    try:
+        r = subprocess.run([sh, "-lic", "command -v claude"], stdin=subprocess.DEVNULL,
+                           capture_output=True, text=True, timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    for line in reversed(r.stdout.splitlines()):
+        line = line.strip()
+        if line.startswith("/") and os.access(line, os.X_OK):
+            return line
+    return None
+
+
+def find_claude(cfg_path: str = "", shell: bool = True) -> str | None:
     """`claude` is often in ~/.local/bin, which a desktop session's PATH may lack."""
     if cfg_path and os.access(os.path.expanduser(cfg_path), os.X_OK):
         return os.path.expanduser(cfg_path)
     p = shutil.which("claude")
     if p:
         return p
-    home = Path.home()
-    for c in (home / ".local/bin/claude", home / ".claude/local/claude",
-              home / ".npm-global/bin/claude", Path("/usr/local/bin/claude"), Path("/usr/bin/claude")):
+    for c in _candidates():
         if os.access(c, os.X_OK):
             return str(c)
-    return None
+    return _login_shell_lookup() if shell else None
 
 
-def probe(claude: str, timeout: float = 60) -> str | None:
-    """Runs the probe with an argument array (no shell, so /usage is never rewritten)."""
+INSTALL_CMD = "curl -fsSL https://claude.ai/install.sh | bash"
+
+
+def probe(claude: str, timeout: float = 60) -> tuple[str | None, str]:
+    """Runs the probe with an argument array (no shell, so /usage is never rewritten).
+    -> (stdout or None, a one-line reason when it failed)."""
     try:
         r = subprocess.run([claude, "-p", "/usage", "--output-format", "text", "--no-session-persistence"],
                            stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout,
                            env={**os.environ, "NO_COLOR": "1"})
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return r.stdout or None
+    except subprocess.TimeoutExpired:
+        return None, "timed out"
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, str(e)
+    err = next((ln.strip() for ln in (r.stderr or r.stdout or "").splitlines() if ln.strip()), "")
+    return (r.stdout or None), err[:120]
 
 
 # ---- cache: the last good result, so a restart shows numbers at once (marked stale) ----
