@@ -20,7 +20,7 @@ sudo apt install ./linux/dist/clawd-widget_*_all.deb
 | `/usr/share/applications/clawd-widget.desktop` | menu entry |
 | `/usr/share/icons/hicolor/scalable/apps/clawd-widget.svg` | Clawd icon |
 
-Depends on `python3-gi` and `gir1.2-gtk-3.0`; recommends
+Depends on `python3-gi`, `python3-gi-cairo` and `gir1.2-gtk-3.0`; recommends
 `gir1.2-ayatanaappindicator3-0.1` for the tray icon (without it the app falls
 back to `Gtk.StatusIcon`, which XFCE shows too). The `claude` CLI is not
 packaged: install it per user as usual.
