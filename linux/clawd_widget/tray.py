@@ -6,7 +6,7 @@ from __future__ import annotations
 import gi
 
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gtk  # noqa: E402
+from gi.repository import GLib, Gtk  # noqa: E402
 
 from . import config, render, skins  # noqa: E402
 from .i18n import t  # noqa: E402
@@ -55,6 +55,9 @@ class Tray:
         it = Gtk.MenuItem(label=t("tray.refresh", "Refresh now"))
         it.connect("activate", lambda *_: self.app.refresh_usage())
         m.append(it)
+        it = Gtk.MenuItem(label=t("tray.settings", "Settings…"))
+        it.connect("activate", lambda *_: self.app.open_settings())
+        m.append(it)
         m.append(Gtk.SeparatorMenuItem())
 
         sk = Gtk.MenuItem(label=t("tray.skin", "Skin"))
@@ -73,6 +76,7 @@ class Tray:
         top.set_active(bool(self.app.cfg.get("always_on_top")))
         top.connect("toggled", lambda w: self.app.set_option("always_on_top", w.get_active()))
         m.append(top)
+        self._top_item = top
         m.append(Gtk.SeparatorMenuItem())
         it = Gtk.MenuItem(label=t("tray.quit", "Quit"))
         it.connect("activate", lambda *_: self.app.quit())
@@ -83,11 +87,27 @@ class Tray:
     def _skin_toggled(self, item, sid: str) -> None:
         if item.get_active():
             self.app.set_skin(sid)
-            self._make_icon()
-            if self.kind == "appindicator":
-                self.ind.set_icon_full(self.icon_path, "Clawd")
-            elif self.kind == "statusicon":
-                self.icon.set_from_file(self.icon_path)
+
+    def skin_changed(self) -> None:
+        """New icon for the new skin; the menu's radio items follow (rebuilt once the click is done)."""
+        self._make_icon()
+        if self.kind == "appindicator":
+            self.ind.set_icon_full(self.icon_path, "Clawd")
+        elif self.kind == "statusicon":
+            self.icon.set_from_file(self.icon_path)
+        GLib.idle_add(lambda: (self.rebuild(), False)[1])
+
+    def rebuild(self) -> None:
+        """A new menu: after a language or skin change."""
+        self.menu = self._build_menu()
+        if self.kind == "appindicator":
+            self.ind.set_menu(self.menu)
+
+    def sync(self) -> None:
+        """Menu checks that the settings window can change too."""
+        on = bool(self.app.cfg.get("always_on_top"))
+        if self._top_item.get_active() != on:
+            self._top_item.set_active(on)
 
     def _popup_status(self, icon, button, time) -> None:
         self.menu.popup(None, None, Gtk.StatusIcon.position_menu, icon, button, time)
@@ -97,8 +117,7 @@ class Tray:
 
     def update(self, text: str, tooltip: str) -> None:
         if self.kind == "appindicator":
-            if self.app.cfg.get("tray_label", True):
-                self.ind.set_label(text, "100%")
+            self.ind.set_label(text if self.app.cfg.get("tray_label", True) else "", "100%")
             self.ind.set_title(tooltip)
         elif self.kind == "statusicon":
             self.icon.set_tooltip_text(tooltip)

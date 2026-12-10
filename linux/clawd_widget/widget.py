@@ -15,8 +15,8 @@ gi.require_version("Gtk", "3.0")
 gi.require_version("PangoCairo", "1.0")
 from gi.repository import Gdk, GLib, Gtk, Pango, PangoCairo  # noqa: E402
 
-from . import __version__, mascot, render, usage  # noqa: E402
-from .i18n import t  # noqa: E402
+from . import __version__, history, mascot, render, sysload, usage  # noqa: E402
+from .i18n import day_name, plural, t  # noqa: E402
 from .render import PALETTE as P  # noqa: E402
 
 WIDTH = 300
@@ -47,9 +47,14 @@ class Widget(Gtk.Window):
 
         self.area = Gtk.DrawingArea()
         self.area.set_size_request(WIDTH, self.height)
-        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK)
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.POINTER_MOTION_MASK
+                             | Gdk.EventMask.LEAVE_NOTIFY_MASK)
         self.area.connect("draw", self._draw)
         self.area.connect("button-press-event", self._press)
+        self.area.connect("motion-notify-event", self._motion)
+        self.area.connect("leave-notify-event", self._leave)
+        self.area.set_has_tooltip(True)
+        self.area.connect("query-tooltip", self._tooltip)
         self.add(self.area)
 
         self.mascot = mascot.Mascot()
@@ -58,8 +63,13 @@ class Widget(Gtk.Window):
         self.confetti: list[list[float]] = []
         self.scene_y = 0.0
         self.close_rect = (0.0, 0.0, 0.0, 0.0)
-        self.sections = [self._sec_header, self._sec_scene, self._sec_limits, self._sec_sessions,
-                         self._sec_status, self._sec_periods, self._sec_footer]
+        self.gear_rect = (0.0, 0.0, 0.0, 0.0)
+        self.sys_rect = (0.0, 0.0, 0.0, 0.0)
+        self.chart_rect = (0.0, 0.0, 0.0, 0.0)
+        self.proj_rows: list[tuple[float, float, str]] = []   # (y0, y1, path) for tooltips
+        self.hover_x: float | None = None
+        self.sections = [self._sec_header, self._sec_scene, self._sec_limits, self._sec_system, self._sec_sessions,
+                         self._sec_status, self._sec_periods, self._sec_history, self._sec_footer]
 
         self.apply_config()
         self.connect("configure-event", self._moved)
@@ -116,6 +126,10 @@ class Widget(Gtk.Window):
         if cx <= ev.x <= cx + cw and cy <= ev.y <= cy + ch:
             self.app.toggle_window(False)
             return True
+        gx, gy, gw, gh = self.gear_rect
+        if gx <= ev.x <= gx + gw and gy <= ev.y <= gy + gh:
+            self.app.open_settings()
+            return True
         if self.tick and self.scene_y <= ev.y <= self.scene_y + SCENE_H:
             mx = PAD + self.tick.x * CLAWD_PX
             if mx - 6 <= ev.x <= mx + 18 * CLAWD_PX + 6:
@@ -123,6 +137,33 @@ class Widget(Gtk.Window):
                 return True
         self.begin_move_drag(ev.button, int(ev.x_root), int(ev.y_root), ev.time)
         return True
+
+    @staticmethod
+    def _inside(rect, x: float, y: float) -> bool:
+        rx, ry, rw, rh = rect
+        return rx <= x <= rx + rw and ry <= y <= ry + rh
+
+    def _motion(self, _w, ev) -> bool:
+        self.hover_x = ev.x if self._inside(self.chart_rect, ev.x, ev.y) else None
+        return False
+
+    def _leave(self, *_a) -> bool:
+        self.hover_x = None
+        return False
+
+    def _tooltip(self, _w, x, y, _kb, tip) -> bool:
+        if self._inside(self.gear_rect, x, y):
+            tip.set_text(t("tray.settings", "Settings…").rstrip("…"))
+            return True
+        if self._inside(self.sys_rect, x, y):
+            text = sysload.tooltip(self.app.sysload.snapshot(self.app.cfg.get("sys_gpu") or None))
+            tip.set_text(text or t("sys.noData", "no data from the system yet"))
+            return True
+        for y0, y1, path in self.proj_rows:
+            if y0 <= y <= y1:
+                tip.set_text(path + "\n" + t("hist.projTip"))
+                return True
+        return False
 
     def _animate(self) -> bool:
         u = self.app.usage
@@ -201,7 +242,22 @@ class Widget(Gtk.Window):
         self._text(cr, t("ui.title", "CLAUDE USAGE"), PAD, y, 9.5, P["dim"], bold=True)
         u = self.app.usage
         halves = usage.hearts_halves(u.get("session")) if u else 6
-        render.draw_hearts(cr, halves, WIDTH - PAD - 26 - 46, y + 3)
+        render.draw_hearts(cr, halves, WIDTH - PAD - 26 - 46 - 18, y + 3)
+        # Settings gear.
+        gx, gy = WIDTH - PAD - 33, y + 7
+        cr.set_source_rgb(*P["dim"])
+        for i in range(8):
+            a = i * math.pi / 4
+            cr.save()
+            cr.translate(gx, gy)
+            cr.rotate(a)
+            cr.rectangle(-1.3, -6.5, 2.6, 3)
+            cr.restore()
+        cr.fill()
+        cr.set_line_width(2.4)
+        cr.arc(gx, gy, 3.6, 0, 2 * math.pi)
+        cr.stroke()
+        self.gear_rect = (gx - 9, gy - 9, 18, 18)
         # Close (hide to tray).
         cx, cy = WIDTH - PAD - 10, y + 2
         cr.set_source_rgb(*P["dim"])
@@ -292,7 +348,7 @@ class Widget(Gtk.Window):
     def _sec_sessions(self, cr, y: float) -> float:
         running, working, waiting = self.app.summary
         self._text(cr, t("ui.sessions", "SESSIONS"), PAD, y, 9, P["dim"], bold=True)
-        parts = [f"{running} " + (t("ui.session1", "session") if running == 1 else t("ui.sessionN", "sessions"))]
+        parts = [f"{running} " + plural(running, "session")]
         if working:
             parts.append(f"{working} " + t("ui.working", "working"))
         if waiting:
@@ -302,7 +358,7 @@ class Widget(Gtk.Window):
             y += 18   # too wide next to the label: own line
         self._text(cr, line, 0, y, 10, P["fg"], right=WIDTH - PAD)
         y += 20
-        sess = self.app.sessions
+        sess = self.app.sessions if self.app.cfg.get("show_session_list", True) else []
         for s in sess[:MAX_SESSION_ROWS]:
             icon, col = {"work": ("▶", P["ok"]), "wait": ("?", P["crit"])}.get(s.state, ("○", P["dim"]))
             self._text(cr, icon, PAD + 2, y, 9.5, col, bold=s.state == "wait")
@@ -327,7 +383,7 @@ class Widget(Gtk.Window):
 
     def _sec_periods(self, cr, y: float) -> float:
         u = self.app.usage
-        if not u:
+        if not u or not self.app.cfg.get("show_stats", True):
             return y
         for key, label in (("day", t("ui.last24", "LAST 24 HOURS · THIS COMPUTER")), ("week7", t("ui.last7", "LAST 7 DAYS"))):
             p = u.get(key)
@@ -339,12 +395,103 @@ class Widget(Gtk.Window):
             y += 10
             self._text(cr, label, PAD, y, 9, P["dim"], bold=True)
             y += 18
-            y += self._text(cr, f"{p['requests']} {t('ui.requests', 'requests')}  ·  {p['sessions']} {t('ui.sessionN', 'sessions')}",
+            y += self._text(cr, f"{p['requests']} {plural(p['requests'], 'request')}  ·  {p['sessions']} {plural(p['sessions'], 'session')}",
                             PAD, y, 10.5) + 3
             lines = "  ·  ".join(usage.format_stat(ln) for ln in p["lines"])
             if lines:
                 y += self._text(cr, lines, PAD, y, 9, P["dim"], wrap=WIDTH - 2 * PAD) + 8
         return y
+
+    def _sec_system(self, cr, y: float) -> float:
+        """CPU, RAM and GPU memory in three columns; the tooltip has the details."""
+        if not self.app.cfg.get("show_system", True):
+            self.sys_rect = (0.0, 0.0, 0.0, 0.0)
+            return y
+        snap = self.app.sysload.snapshot(self.app.cfg.get("sys_gpu") or None)
+        gap = 10
+        colw = (WIDTH - 2 * PAD - 2 * gap) / 3
+        self.sys_rect = (PAD, y, WIDTH - 2 * PAD, 24)
+        for i, (name, pct) in enumerate((("CPU", snap["cpu"]), ("RAM", snap["ram"]), ("GPU", snap["gpu"]))):
+            x = PAD + i * (colw + gap)
+            self._text(cr, name, x, y, 8.5, P["dim"], bold=True)
+            if pct is None:
+                val, col = "–", P["dim"]
+            else:
+                p = int(round(max(0, min(100, pct))))
+                lvl = usage.bar_level(p)
+                val, col = f"{p}%", (P["fg"] if lvl == "ok" else P[lvl])
+            self._text(cr, val, 0, y, 9, col, right=x + colw)
+            by = y + 16
+            cr.set_source_rgb(*P["track"])
+            render.rounded(cr, x, by, colw, 4, 2)
+            cr.fill()
+            if pct:
+                lvl = usage.bar_level(int(pct))
+                cr.set_source_rgb(*(P[lvl] if lvl != "ok" else (0.18, 0.83, 0.75)))
+                render.rounded(cr, x, by, max(4, colw * min(pct, 100) / 100), 4, 2)
+                cr.fill()
+        return y + 30
+
+    def _sec_history(self, cr, y: float) -> float:
+        """Both limits over 7 days; hovering tells the moment's values and busiest project."""
+        hist = self.app.history
+        self.proj_rows = []
+        if not self.app.cfg.get("show_history", True):
+            self.chart_rect = (0.0, 0.0, 0.0, 0.0)
+            return y
+        hist.maybe_scan_projects()
+        cr.set_source_rgb(*P["sep"])
+        cr.rectangle(PAD, y, WIDTH - 2 * PAD, 1)
+        cr.fill()
+        y += 10
+        self._text(cr, t("ui.hist", "LIMITS · 7 DAYS"), PAD, y, 9, P["dim"], bold=True)
+        y += 20
+        cw, ch = WIDTH - 2 * PAD, 44
+        self.chart_rect = (PAD, y, cw, ch)
+        cr.set_source_rgba(1, 1, 1, 0.03)
+        cr.rectangle(PAD, y, cw, ch)
+        cr.fill()
+        cr.select_font_face("Sans")
+        y += history.draw_chart(cr, PAD, y, cw, ch, hist, day_name, cursor_x=self.hover_x) + 4
+        if self.hover_x is not None:
+            m = history.minute_at(self.hover_x, PAD, cw)
+            y += self._text(cr, history.point_caption(hist, m, t, day_name), PAD, y, 8.5, P["fg"]) + 8
+        elif not hist.samples:
+            y += self._text(cr, t("hist.empty", "the history starts now"), PAD, y, 8.5, P["dim"]) + 8
+        else:
+            x = PAD
+            for key, label in (("session", t("hist.session", "5h")), ("week", t("hist.week", "week"))):
+                self._text(cr, "━", x, y, 8.5, history.COLORS[key])
+                x += self._last_w + 4
+                self._text(cr, label, x, y, 8.5, P["dim"])
+                x += self._last_w + 16
+            y += 20
+
+        top = hist.top_projects()
+        if top == []:
+            return y
+        self._text(cr, t("ui.projects", "PROJECTS · 7 DAYS"), PAD, y, 9, P["dim"], bold=True)
+        y += 18
+        if top is None:
+            return y + self._text(cr, t("hist.counting", "counting…"), PAD, y, 9, P["dim"]) + 8
+        barw, pctw = 70, 34
+        for name, share, path in top:
+            namew = WIDTH - 2 * PAD - barw - pctw - 8
+            shown = name
+            while len(shown) > 1 and self._measure(cr, shown, 9.5) > namew:
+                shown = shown[:-2] + "…"
+            self._text(cr, shown, PAD, y, 9.5, P["fg"])
+            bx = WIDTH - PAD - pctw - barw
+            cr.set_source_rgba(1, 1, 1, 0.15)
+            render.rounded(cr, bx, y + 6, barw, 4, 2)
+            cr.fill()
+            cr.set_source_rgb(*history.COLORS["project"])
+            render.rounded(cr, bx, y + 6, max(2, barw * share / 100), 4, 2)
+            cr.fill()
+            self._text(cr, f"{share:.0f}%", 0, y, 9, P["dim"], right=WIDTH - PAD)
+            self.proj_rows.append((y, y + 16, path))
+            y += 17
+        return y + 6
 
     def _sec_footer(self, cr, y: float) -> float:
         cr.set_source_rgb(*P["sep"])
