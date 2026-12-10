@@ -272,7 +272,10 @@ class Widget(Gtk.Window):
             line = self.app.usage_error or t("ui.loading", "loading…")
         if u and self.app.usage_stale:
             line += "  ·  " + t("ui.stale", "stale")
-        y += self._text(cr, line, PAD, y, 10.5) + 12
+        if self.app.usage_error and u:
+            line += "\n" + self.app.usage_error
+        y += self._text(cr, line, PAD, y, 10.5 if not self.app.usage_error else 9.5,
+                        P["warn"] if self.app.usage_error else P["fg"], wrap=WIDTH - 2 * PAD) + 12
         rows = [("week", t("ui.week", "WEEK"), P["week"])]
         if u and u.get("fable") is not None:
             rows.append(("fable", t("ui.fableWeek", "FABLE · WEEK"), P["fable"]))
