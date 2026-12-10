@@ -1,0 +1,11 @@
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+    # Bytecode caches written outside dpkg.
+    find /usr/lib/clawd-widget -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    rmdir --ignore-fail-on-non-empty -p /usr/lib/clawd-widget/clawd_widget 2>/dev/null || true
+    command -v gtk-update-icon-cache >/dev/null 2>&1 && gtk-update-icon-cache -q -t /usr/share/icons/hicolor 2>/dev/null || true
+    command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database -q /usr/share/applications 2>/dev/null || true
+fi
+# User config in ~/.config/clawd-widget is left alone, as Debian policy asks.
+exit 0

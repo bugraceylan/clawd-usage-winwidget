@@ -1,0 +1,24 @@
+.TH CLAWD-WIDGET 1 "" "clawd-widget" "User Commands"
+.SH NAME
+clawd-widget \- Claude Code usage widget with Clawd in the system tray
+.SH SYNOPSIS
+.B clawd-widget
+.SH DESCRIPTION
+Shows Claude Code session and weekly usage limits, active sessions and the
+Clawd mascot in a small desktop window and a tray icon.
+It reads limits with the
+.B claude
+CLI, which must be on the user's PATH.
+.PP
+At login the widget is started by
+.I /etc/xdg/autostart/clawd-widget.desktop
+through the systemd user unit
+.IR clawd-widget.service .
+Turn it off in the desktop's session and startup settings, or with
+.BR "systemctl --user mask clawd-widget.service" .
+.SH FILES
+.TP
+.I ~/.config/clawd-widget/
+Settings and state.
+.SH SEE ALSO
+https://github.com/bugraceylan/clawd-usage-winwidget

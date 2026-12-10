@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clawd Usage Widget
+Comment=Claude Code usage limits and sessions with Clawd
+Exec=clawd-widget
+Icon=clawd-widget
+Terminal=false
+Categories=Utility;
+Keywords=claude;usage;limits;tray;
+StartupNotify=false

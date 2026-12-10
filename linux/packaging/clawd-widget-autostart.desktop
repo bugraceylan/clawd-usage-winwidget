@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clawd Usage Widget
+Comment=Start the Clawd usage widget at login
+Exec=/usr/lib/clawd-widget/clawd-widget-session
+Icon=clawd-widget
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-XFCE-Autostart-Override=true
+NoDisplay=false
