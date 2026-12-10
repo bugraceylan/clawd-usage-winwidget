@@ -1,0 +1,14 @@
+[Unit]
+Description=Clawd usage widget (Claude Code limits in the tray)
+Documentation=https://github.com/bugraceylan/clawd-usage-winwidget
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/clawd-widget
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
