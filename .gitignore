@@ -9,3 +9,5 @@ update-state.json
 usage-history.json
 CLAUDE.md
 linux/dist/
+__pycache__/
+*.pyc
