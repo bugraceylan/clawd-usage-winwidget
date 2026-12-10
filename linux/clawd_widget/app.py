@@ -14,7 +14,7 @@ import gi
 gi.require_version("Gtk", "3.0")
 from gi.repository import GLib, Gtk  # noqa: E402
 
-from . import __version__, config, i18n, sessions, skins, status, usage  # noqa: E402
+from . import __version__, config, history, i18n, sessions, skins, status, sysload, usage  # noqa: E402
 from .i18n import t  # noqa: E402
 
 
@@ -23,6 +23,12 @@ class App:
         self.args = args
         self.cfg = config.load()
         i18n.set_language(self.cfg.get("language", "en"))
+        self._apply_thresholds()
+        self.history = history.History()
+        self.sysload = sysload.SysLoad()
+        self.settings_win = None
+        self._usage_timer = 0
+        self._status_timer = 0
         self.skin = skins.get(self.cfg.get("skin", "classic"))
         self.usage, self.usage_at = usage.load_cache()
         self.usage_stale = self.usage is not None
@@ -47,10 +53,9 @@ class App:
         self.scan_sessions()
         GLib.timeout_add_seconds(max(1, int(self.cfg.get("sessions_interval", 2))), self.scan_sessions)
         self.refresh_usage()
-        GLib.timeout_add_seconds(max(20, int(self.cfg.get("usage_interval", 60))), self.refresh_usage)
-        if self.cfg.get("status_check", True):
-            self.refresh_status()
-            GLib.timeout_add_seconds(300, self.refresh_status)
+        self._schedule_usage()
+        self._schedule_status()
+        self._apply_sysload()
         self.update_tray()
 
     # ----------------------------------------------------------------- data ----
@@ -91,6 +96,7 @@ class App:
                 old = self.usage
                 self.usage, self.usage_at, self.usage_stale, self.usage_error = u, time.time(), False, ""
                 usage.save_cache(text, u)
+                self.history.add(u.get("session"), u.get("week"))
                 self._detect_reset(old, u)
             else:
                 self.usage_stale = True
@@ -121,6 +127,35 @@ class App:
             self.update_tray()
         return True
 
+    def _schedule_usage(self) -> None:
+        if self._usage_timer:
+            GLib.source_remove(self._usage_timer)
+        self._usage_timer = GLib.timeout_add_seconds(max(20, int(self.cfg.get("usage_interval") or 60)),
+                                                     self.refresh_usage)
+
+    def _schedule_status(self) -> None:
+        if self._status_timer:
+            GLib.source_remove(self._status_timer)
+            self._status_timer = 0
+        if self.cfg.get("status_check", True):
+            self.refresh_status()
+            self._status_timer = GLib.timeout_add_seconds(300, self.refresh_status)
+        else:
+            self.status = None
+
+    def _apply_sysload(self) -> None:
+        if self.cfg.get("show_system", True):
+            self.sysload.start()
+        else:
+            self.sysload.stop()
+
+    def _apply_thresholds(self) -> None:
+        try:
+            usage.WARN = int(self.cfg.get("warn_percent") or 60)
+            usage.CRIT = max(usage.WARN + 1, int(self.cfg.get("crit_percent") or 85))
+        except (TypeError, ValueError):
+            usage.WARN, usage.CRIT = 60, 85
+
     def refresh_status(self) -> bool:
         def done(st):
             if st:
@@ -132,12 +167,13 @@ class App:
     def update_tray(self) -> None:
         u = self.usage
         pct = u.get("session") if u else None
-        label = f"{pct}%" if pct is not None else "–"
+        label = t("pct", "{0}%").format(pct) if pct is not None else "–"
         running, working, waiting = self.summary
-        tip = f"Claude: session {label}"
+        tip = t("tray.tip", "Claude: session {0}").format(label)
         if u and u.get("week") is not None:
-            tip += f" · week {u['week']}%"
-        tip += f"\n{running} sessions · {working} working · {waiting} waiting"
+            tip += t("tray.tipWeek", " · week {0}").format(t("pct", "{0}%").format(u["week"]))
+        tip += (f"\n{running} {i18n.plural(running, 'session')} · {working} {t('ui.working', 'working')}"
+                f" · {waiting} {t('ui.waiting', 'waiting')}")
         self.tray.update(label, tip)
 
     def toggle_window(self, show: bool | None = None) -> None:
@@ -150,14 +186,54 @@ class App:
             self.win.hide()
 
     def set_skin(self, sid: str) -> None:
+        if sid == self.skin.id:
+            return
         self.skin = skins.get(sid)
         self.cfg["skin"] = self.skin.id
         self.save_config()
+        self.tray.skin_changed()
+        self.win.queue_draw()
 
     def set_option(self, key: str, value) -> None:
+        if self.cfg.get(key) == value:
+            return
         self.cfg[key] = value
         self.save_config()
+        if key == "usage_interval":
+            self._schedule_usage()
+        elif key == "status_check":
+            self._schedule_status()
+        elif key == "show_system":
+            self._apply_sysload()
+        elif key in ("warn_percent", "crit_percent"):
+            self._apply_thresholds()
+        elif key == "always_on_top" and self.settings_win:
+            self.settings_win.set_keep_above(bool(value))
         self.win.apply_config()
+        self.tray.sync()
+        self.update_tray()
+        self.win.queue_draw()
+
+    def set_language(self, lang: str) -> None:
+        if lang == i18n.language():
+            return
+        self.cfg["language"] = lang
+        self.save_config()
+        i18n.set_language(lang)
+        self.tray.rebuild()
+        self.update_tray()
+        self.win.queue_draw()
+        if self.settings_win:
+            # Rebuilt after the combo's signal has returned.
+            page = self.settings_win.nb.get_current_page()
+            GLib.idle_add(lambda: (self.settings_win.build(page), False)[1])
+
+    def open_settings(self) -> None:
+        if not self.settings_win:
+            from .settings import Settings
+            self.settings_win = Settings(self)
+        self.settings_win.show_all()
+        self.settings_win.present()
 
     def save_config(self) -> None:
         try:
@@ -166,6 +242,7 @@ class App:
             print(f"clawd-widget: cannot save config: {e}", file=sys.stderr)
 
     def quit(self) -> None:
+        self.sysload.stop()
         Gtk.main_quit()
 
 

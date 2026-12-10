@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from . import config
+from .i18n import t
 
 _MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
@@ -196,10 +197,13 @@ def hearts_halves(session_pct: int | None) -> int:
     return math.ceil(max(0, 100 - session_pct) * 6 / 100)
 
 
+WARN, CRIT = 60, 85   # set from the config (warn_percent, crit_percent)
+
+
 def bar_level(pct: int | None) -> str:
-    if pct is None or pct < 60:
+    if pct is None or pct < WARN:
         return "ok"
-    return "warn" if pct < 85 else "crit"
+    return "warn" if pct < CRIT else "crit"
 
 
 def format_left(dt: datetime | None, now: datetime | None = None) -> str:
@@ -208,12 +212,12 @@ def format_left(dt: datetime | None, now: datetime | None = None) -> str:
         return ""
     s = int((dt - (now or datetime.now())).total_seconds())
     if s <= 0:
-        return "now"
+        return t("span.now", "now")
     d, s = divmod(s, 86400)
     h, s = divmod(s, 3600)
     m = s // 60
     if d:
-        return f"{d}d {h}h"
+        return t("span.d", "{0}d {1}h").format(d, h)
     if h:
-        return f"{h}h {m}m"
-    return f"{max(m, 1)}m"
+        return t("span.h", "{0}h {1:02d}m").format(h, m)
+    return t("span.m", "{0}m").format(max(m, 1))

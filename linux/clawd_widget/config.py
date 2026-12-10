@@ -14,6 +14,15 @@ DEFAULTS = {
     "claude_path": "",         # empty = search PATH and the usual install places
     "status_check": True,      # status.claude.com
     "language": "en",
+    "tray": "auto",            # appindicator | statusicon | none
+    "tray_label": True,        # session percent next to the tray icon
+    "show_history": True,      # 7-day chart of both limits and the top projects
+    "show_system": True,       # CPU, RAM and GPU memory load row
+    "show_session_list": True, # one row per running session
+    "show_stats": True,        # last 24 hours / 7 days blocks
+    "sys_gpu": "",             # several graphics cards: part of the name of the one to show
+    "warn_percent": 60,        # bar turns yellow
+    "crit_percent": 85,        # bar turns red
 }
 
 
